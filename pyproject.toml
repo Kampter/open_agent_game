@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "starfleet"
 version = "0.1.0"
@@ -36,6 +40,10 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "--strict-markers -v"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["starfleet"]
 
 [tool.mypy]
 python_version = "3.11"
