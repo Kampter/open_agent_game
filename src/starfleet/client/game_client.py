@@ -1,7 +1,7 @@
 """HTTP client for communicating with the game server."""
 
 import os
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -17,37 +17,37 @@ class GameClient:
             headers={"X-API-Key": self.api_key},
         )
 
-    async def get_base_status(self) -> dict:
+    async def get_base_status(self) -> dict[str, Any]:
         """Get base status."""
         response = await self.client.get("/api/v1/base/status")
         response.raise_for_status()
-        return response.json()
+        return cast(dict[str, Any], response.json())
 
-    async def upgrade_building(self, building_type: str) -> dict:
+    async def upgrade_building(self, building_type: str) -> dict[str, Any]:
         """Upgrade a building."""
         response = await self.client.post(
             "/api/v1/base/building/upgrade",
             json={"building_type": building_type},
         )
         response.raise_for_status()
-        return response.json()
+        return cast(dict[str, Any], response.json())
 
-    async def build_ships(self, ship_type: str, quantity: int) -> dict:
+    async def build_ships(self, ship_type: str, quantity: int) -> dict[str, Any]:
         """Build ships."""
         response = await self.client.post(
             "/api/v1/base/ship/build",
             json={"ship_type": ship_type, "quantity": quantity},
         )
         response.raise_for_status()
-        return response.json()
+        return cast(dict[str, Any], response.json())
 
-    async def get_starmap(self, range: int = 10) -> dict:
+    async def get_starmap(self, range: int = 10) -> dict[str, Any]:
         """Get starmap."""
         response = await self.client.get("/api/v1/galaxy/scan", params={"range": range})
         response.raise_for_status()
-        return response.json()
+        return cast(dict[str, Any], response.json())
 
-    async def execute(self, tool_name: str, params: dict[str, Any]) -> dict:
+    async def execute(self, tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
         """Execute a tool by name. Used by the agent."""
         if tool_name == "get_base_status":
             return await self.get_base_status()
