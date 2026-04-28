@@ -8,6 +8,14 @@ from openai import AsyncOpenAI
 
 from starfleet.agent.tools import TOOLS
 
+CONFIRMATION_REQUIRED = {"attack", "fleet_dispatch", "fleet_attack"}
+
+
+def requires_confirmation(tool_name: str) -> bool:
+    """Check if a tool call requires user confirmation."""
+    return tool_name in CONFIRMATION_REQUIRED
+
+
 SYSTEM_PROMPT = """You are the Starfleet Commander, an AI assistant that helps the player manage their space empire.
 
 Your personality: Professional, concise, efficient. You speak like a military advisor.
@@ -58,11 +66,27 @@ class StarfleetAgent:
 
         message = response.choices[0].message
 
-        # If no tool calls, just return the text
         if not message.tool_calls:
             return message.content or "Acknowledged."
 
-        # Execute tool calls
+        # Check for confirmations needed
+        pending_confirmations = []
+        for tool_call in message.tool_calls:
+            if requires_confirmation(tool_call.function.name):
+                pending_confirmations.append(tool_call)
+
+        if pending_confirmations:
+            # Return confirmation request instead of executing
+            desc = "\n".join(
+                f"- {tc.function.name}: {tc.function.arguments}"
+                for tc in pending_confirmations
+            )
+            return (
+                f"⚠️ This action requires your confirmation:\n{desc}\n\n"
+                "Confirm? [Y/n]"
+            )
+
+        # Execute all tool calls
         results = []
         for tool_call in message.tool_calls:
             function_name = tool_call.function.name
