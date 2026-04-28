@@ -15,14 +15,14 @@ class GameClient:
         """Return the path to the API key file."""
         return Path.home() / ".starfleet" / "api_key"
 
-    @classmethod
-    def _load_api_key(cls) -> str:
+    @staticmethod
+    def _load_api_key() -> str:
         """Load API key from env or file."""
         env_key = os.environ.get("STARFLEET_API_KEY", "")
         if env_key:
             return env_key
 
-        key_path = cls._get_key_path()
+        key_path = GameClient._get_key_path()
         if key_path.exists():
             return key_path.read_text().strip()
 
