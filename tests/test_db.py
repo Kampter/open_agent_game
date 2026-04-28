@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from starfleet.server.db import create_tables, get_connection
+from starfleet.server.models import BUILDING_CONFIG, SHIP_CONFIG
+
 
 @pytest.fixture
 def test_db_path(tmp_path: Path) -> Path:
@@ -23,17 +26,12 @@ def test_database_can_be_created(test_db_path: Path) -> None:
     assert test_db_path.exists()
 
 
-from starfleet.server.db import create_tables, get_connection
-
-
 def test_create_tables_makes_all_tables(test_db_path: Path) -> None:
     """create_tables creates all required tables."""
     conn = get_connection(str(test_db_path))
     create_tables(conn)
     cursor = conn.cursor()
-    cursor.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-    )
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
     tables = {row[0] for row in cursor.fetchall()}
     conn.close()
     assert "players" in tables
@@ -44,14 +42,6 @@ def test_create_tables_makes_all_tables(test_db_path: Path) -> None:
     assert "fleet_ships" in tables
     assert "galaxy" in tables
     assert "audit_logs" in tables
-
-
-from starfleet.server.models import (
-    BUILDING_CONFIG,
-    SHIP_CONFIG,
-    BuildingConfig,
-    ShipConfig,
-)
 
 
 def test_building_config_has_metal_mine() -> None:

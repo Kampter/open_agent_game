@@ -5,7 +5,8 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_base_status",
-            "description": "Get the current status of the player's base including resources, buildings, and build queue",
+            "description": "Get the current status of the player's base "
+            "including resources, buildings, and build queue",
             "parameters": {"type": "object", "properties": {}},
         },
     },
@@ -19,7 +20,13 @@ TOOLS = [
                 "properties": {
                     "building_type": {
                         "type": "string",
-                        "enum": ["metal_mine", "crystal_mine", "deuterium_synthesizer", "shipyard", "research_lab"],
+                        "enum": [
+                            "metal_mine",
+                            "crystal_mine",
+                            "deuterium_synthesizer",
+                            "shipyard",
+                            "research_lab",
+                        ],
                         "description": "The type of building to upgrade",
                     }
                 },

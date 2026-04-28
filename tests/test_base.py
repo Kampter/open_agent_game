@@ -1,8 +1,7 @@
 """Tests for base operations."""
 
 import pytest
-from asgiref.testing import ApplicationCommunicator
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 
 from starfleet.server.db import create_tables, get_connection
 from starfleet.server.main import app
@@ -12,6 +11,7 @@ from starfleet.server.main import app
 async def test_client() -> AsyncClient:
     """Test client with fresh in-memory database."""
     from starfleet.server import main
+
     main._db_conn = get_connection(":memory:")
     create_tables(main._db_conn)
     transport = ASGITransport(app=app)
@@ -28,14 +28,10 @@ async def registered_player(test_client: AsyncClient) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_register_creates_base(
-    test_client: AsyncClient, registered_player: dict
-) -> None:
+async def test_register_creates_base(test_client: AsyncClient, registered_player: dict) -> None:
     """Registration automatically creates a base for the player."""
     api_key = registered_player["api_key"]
-    response = await test_client.get(
-        "/api/v1/base/status", headers={"X-API-Key": api_key}
-    )
+    response = await test_client.get("/api/v1/base/status", headers={"X-API-Key": api_key})
     assert response.status_code == 200
     data = response.json()
     assert data["name"] == "Main Base"
@@ -74,13 +70,12 @@ async def test_build_ships_with_insufficient_resources(
 
 
 @pytest.mark.asyncio
-async def test_build_ships_valid(
-    test_client: AsyncClient, registered_player: dict
-) -> None:
+async def test_build_ships_valid(test_client: AsyncClient, registered_player: dict) -> None:
     """Building 1 fighter with enough resources succeeds."""
     api_key = registered_player["api_key"]
     # Give player lots of resources for testing
     from starfleet.server.main import get_db
+
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(

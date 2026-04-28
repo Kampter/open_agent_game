@@ -1,8 +1,7 @@
 """Tests for authentication system."""
 
 import pytest
-from asgiref.testing import ApplicationCommunicator
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 
 from starfleet.server.db import create_tables, get_connection
 from starfleet.server.main import app
@@ -12,6 +11,7 @@ from starfleet.server.main import app
 async def test_client() -> AsyncClient:
     """Create an async test client with a fresh database."""
     from starfleet.server import main
+
     main._db_conn = get_connection(":memory:")
     create_tables(main._db_conn)
     transport = ASGITransport(app=app)

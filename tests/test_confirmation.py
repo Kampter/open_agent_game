@@ -1,7 +1,5 @@
 """Tests for Human-in-Loop confirmation."""
 
-import pytest
-
 from starfleet.agent.agent import CONFIRMATION_REQUIRED, requires_confirmation
 
 

@@ -5,6 +5,12 @@ import os
 from typing import Any
 
 from openai import AsyncOpenAI
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionToolMessageParam,
+    ChatCompletionUserMessageParam,
+)
 
 from starfleet.agent.tools import TOOLS
 
@@ -16,7 +22,8 @@ def requires_confirmation(tool_name: str) -> bool:
     return tool_name in CONFIRMATION_REQUIRED
 
 
-SYSTEM_PROMPT = """You are the Starfleet Commander, an AI assistant that helps the player manage their space empire.
+SYSTEM_PROMPT = """You are the Starfleet Commander, an AI assistant that helps \
+the player manage their space empire.
 
 Your personality: Professional, concise, efficient. You speak like a military advisor.
 
@@ -52,12 +59,17 @@ class StarfleetAgent:
 
     async def process_command(self, user_input: str, tool_executor: Any) -> str:
         """Process a user command and return the agent's response."""
-        messages = [
+        messages: list[
+            ChatCompletionSystemMessageParam
+            | ChatCompletionUserMessageParam
+            | ChatCompletionAssistantMessageParam
+            | ChatCompletionToolMessageParam
+        ] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_input},
         ]
 
-        response = await self.client.chat.completions.create(
+        response = await self.client.chat.completions.create(  # type: ignore[call-overload]
             model=self.model,
             messages=messages,
             tools=TOOLS,
@@ -78,13 +90,9 @@ class StarfleetAgent:
         if pending_confirmations:
             # Return confirmation request instead of executing
             desc = "\n".join(
-                f"- {tc.function.name}: {tc.function.arguments}"
-                for tc in pending_confirmations
+                f"- {tc.function.name}: {tc.function.arguments}" for tc in pending_confirmations
             )
-            return (
-                f"⚠️ This action requires your confirmation:\n{desc}\n\n"
-                "Confirm? [Y/n]"
-            )
+            return f"⚠️ This action requires your confirmation:\n{desc}\n\nConfirm? [Y/n]"
 
         # Execute all tool calls
         results = []
@@ -95,25 +103,30 @@ class StarfleetAgent:
             results.append({"tool": function_name, "result": result})
 
         # Send results back to model for final response
-        messages.append({
-            "role": "assistant",
-            "content": message.content or "",
-            "tool_calls": [
-                {
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {"name": tc.function.name, "arguments": tc.function.arguments},
-                }
-                for tc in message.tool_calls
-            ],
-        })
+        tool_calls_data = [
+            {
+                "id": tc.id,
+                "type": "function",
+                "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+            }
+            for tc in message.tool_calls
+        ]
+        messages.append(
+            {
+                "role": "assistant",
+                "content": message.content or "",
+                "tool_calls": tool_calls_data,  # type: ignore[typeddict-item]
+            }
+        )
         for tool_call in message.tool_calls:
             result = next(r for r in results if r["tool"] == tool_call.function.name)
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": json.dumps(result["result"]),
-            })
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": json.dumps(result["result"]),
+                }
+            )
 
         final = await self.client.chat.completions.create(
             model=self.model,

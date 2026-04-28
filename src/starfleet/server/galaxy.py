@@ -5,10 +5,8 @@ import uuid
 from random import choice, randint, uniform
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from starfleet.server.auth import Player, get_current_player
-from starfleet.server.db import get_connection
 
 router = APIRouter(prefix="/api/v1/galaxy")
 
@@ -19,10 +17,23 @@ def get_db() -> sqlite3.Connection:
 
     return main_get_db()
 
+
 SYSTEM_NAMES = [
-    "Alpha Centauri", "Betelgeuse", "Vega", "Sirius", "Rigel",
-    "Antares", "Arcturus", "Altair", "Deneb", "Spica",
-    "Pollux", "Castor", "Regulus", "Procyon", "Achernar",
+    "Alpha Centauri",
+    "Betelgeuse",
+    "Vega",
+    "Sirius",
+    "Rigel",
+    "Antares",
+    "Arcturus",
+    "Altair",
+    "Deneb",
+    "Spica",
+    "Pollux",
+    "Castor",
+    "Regulus",
+    "Procyon",
+    "Achernar",
 ]
 
 
@@ -43,14 +54,18 @@ def generate_galaxy(conn: sqlite3.Connection, radius: int = 50) -> None:
                     continue
 
                 name = choice(SYSTEM_NAMES)
+                counter = 1
                 while name in names_used:
-                    name = choice(SYSTEM_NAMES)
+                    name = f"{choice(SYSTEM_NAMES)}-{counter}"
+                    counter += 1
                 names_used.add(name)
 
                 system_id = f"sys_{uuid.uuid4().hex[:12]}"
                 cursor.execute(
                     """
-                    INSERT INTO galaxy (system_id, pos_x, pos_y, pos_z, name, resource_metal, resource_crystal, resource_deuterium)
+                    INSERT INTO galaxy
+                    (system_id, pos_x, pos_y, pos_z, name,
+                     resource_metal, resource_crystal, resource_deuterium)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
@@ -70,8 +85,8 @@ def generate_galaxy(conn: sqlite3.Connection, radius: int = 50) -> None:
 @router.get("/scan")
 async def scan_galaxy(
     range: int = 10,
-    player: Player = Depends(get_current_player),
-    conn: sqlite3.Connection = Depends(get_db),
+    player: Player = Depends(get_current_player),  # noqa: B008
+    conn: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     """Scan nearby galaxy systems."""
     cursor = conn.cursor()
@@ -96,15 +111,17 @@ async def scan_galaxy(
 
     systems = []
     for row in cursor.fetchall():
-        systems.append({
-            "position": [row["pos_x"], row["pos_y"], row["pos_z"]],
-            "name": row["name"],
-            "owner": row["owner_id"] or None,
-            "resources": {
-                "metal": row["resource_metal"],
-                "crystal": row["resource_crystal"],
-                "deuterium": row["resource_deuterium"],
-            },
-        })
+        systems.append(
+            {
+                "position": [row["pos_x"], row["pos_y"], row["pos_z"]],
+                "name": row["name"],
+                "owner": row["owner_id"] or None,
+                "resources": {
+                    "metal": row["resource_metal"],
+                    "crystal": row["resource_crystal"],
+                    "deuterium": row["resource_deuterium"],
+                },
+            }
+        )
 
     return {"systems": systems}

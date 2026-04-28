@@ -4,10 +4,8 @@ import secrets
 import sqlite3
 import uuid
 
-from fastapi import Depends, HTTPException, Header
+from fastapi import Header, HTTPException
 from pydantic import BaseModel
-
-from starfleet.server.db import get_connection
 
 
 class RegisterRequest(BaseModel):
@@ -34,6 +32,7 @@ class Player(BaseModel):
 def hash_api_key(api_key: str) -> str:
     """Simple hash for API key storage (MVP: plaintext prefix + hash)."""
     import hashlib
+
     return hashlib.sha256(api_key.encode()).hexdigest()
 
 

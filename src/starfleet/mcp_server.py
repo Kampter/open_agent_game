@@ -1,8 +1,5 @@
 """MCP server for Starfleet game agent."""
 
-import asyncio
-import os
-
 from mcp.server.fastmcp import FastMCP
 
 from starfleet.agent.agent import StarfleetAgent
@@ -52,7 +49,11 @@ async def game_status() -> str:
     buildings = status.get("buildings", {})
     lines = [
         f"Base: {status.get('name', 'Unknown')}",
-        f"Resources: M:{resources.get('metal', 0):.0f} C:{resources.get('crystal', 0):.0f} D:{resources.get('deuterium', 0):.0f}",
+        (
+            f"Resources: M:{resources.get('metal', 0):.0f} "
+            f"C:{resources.get('crystal', 0):.0f} "
+            f"D:{resources.get('deuterium', 0):.0f}"
+        ),
         "Buildings:",
     ]
     for btype, info in buildings.items():

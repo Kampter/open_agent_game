@@ -2,13 +2,12 @@
 
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from starfleet.server.auth import Player, get_current_player
-from starfleet.server.db import get_connection
 from starfleet.server.models import BUILDING_CONFIG, SHIP_CONFIG
 
 router = APIRouter(prefix="/api/v1/base")
@@ -72,7 +71,11 @@ def get_player_base(player_id: str, conn: sqlite3.Connection) -> dict:
     }
 
     cursor.execute(
-        "SELECT item_name, quantity, end_time FROM build_queue WHERE base_id = ? AND completed = FALSE",
+        """
+        SELECT item_name, quantity, end_time
+        FROM build_queue
+        WHERE base_id = ? AND completed = FALSE
+        """,
         (base_row["base_id"],),
     )
     queue = [
@@ -101,8 +104,8 @@ def get_player_base(player_id: str, conn: sqlite3.Connection) -> dict:
 
 @router.get("/status")
 async def base_status(
-    player: Player = Depends(get_current_player),
-    conn: sqlite3.Connection = Depends(get_db),
+    player: Player = Depends(get_current_player),  # noqa: B008
+    conn: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     """Get current base status."""
     return get_player_base(player.player_id, conn)
@@ -117,8 +120,8 @@ class UpgradeRequest(BaseModel):
 @router.post("/building/upgrade")
 async def upgrade_building(
     request: UpgradeRequest,
-    player: Player = Depends(get_current_player),
-    conn: sqlite3.Connection = Depends(get_db),
+    player: Player = Depends(get_current_player),  # noqa: B008
+    conn: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     """Upgrade a building to the next level."""
     cursor = conn.cursor()
@@ -144,7 +147,10 @@ async def upgrade_building(
 
     # Check if already upgrading
     cursor.execute(
-        "SELECT 1 FROM buildings WHERE base_id = ? AND building_type = ? AND upgrade_end_time IS NOT NULL",
+        """
+        SELECT 1 FROM buildings
+        WHERE base_id = ? AND building_type = ? AND upgrade_end_time IS NOT NULL
+        """,
         (base_id, request.building_type),
     )
     if cursor.fetchone():
@@ -152,14 +158,12 @@ async def upgrade_building(
 
     # Calculate cost
     config = BUILDING_CONFIG[request.building_type]
-    multiplier = config.cost_multiplier ** target_level
+    multiplier = config.cost_multiplier**target_level
     cost_metal = config.base_cost.metal * multiplier
     cost_crystal = config.base_cost.crystal * multiplier
 
     # Check resources
-    cursor.execute(
-        "SELECT metal, crystal FROM bases WHERE base_id = ?", (base_id,)
-    )
+    cursor.execute("SELECT metal, crystal FROM bases WHERE base_id = ?", (base_id,))
     base_res = cursor.fetchone()
     if base_res["metal"] < cost_metal or base_res["crystal"] < cost_crystal:
         raise HTTPException(
@@ -167,7 +171,10 @@ async def upgrade_building(
             detail={
                 "error": "insufficient_resources",
                 "needed": {"metal": round(cost_metal, 1), "crystal": round(cost_crystal, 1)},
-                "have": {"metal": round(base_res["metal"], 1), "crystal": round(base_res["crystal"], 1)},
+                "have": {
+                    "metal": round(base_res["metal"], 1),
+                    "crystal": round(base_res["crystal"], 1),
+                },
             },
         )
 
@@ -178,7 +185,7 @@ async def upgrade_building(
     )
 
     # Set upgrade timer
-    end_time = datetime.now(timezone.utc).isoformat()
+    end_time = datetime.now(UTC).isoformat()
     cursor.execute(
         "UPDATE buildings SET upgrade_end_time = ? WHERE base_id = ? AND building_type = ?",
         (end_time, base_id, request.building_type),
@@ -205,8 +212,8 @@ class BuildShipRequest(BaseModel):
 @router.post("/ship/build")
 async def build_ships(
     request: BuildShipRequest,
-    player: Player = Depends(get_current_player),
-    conn: sqlite3.Connection = Depends(get_db),
+    player: Player = Depends(get_current_player),  # noqa: B008
+    conn: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     """Build ships at the shipyard."""
     if request.quantity < 1:
@@ -227,9 +234,7 @@ async def build_ships(
     total_cost_crystal = config.cost.crystal * request.quantity
     total_cost_deuterium = (config.cost.deuterium or 0) * request.quantity
 
-    cursor.execute(
-        "SELECT metal, crystal, deuterium FROM bases WHERE base_id = ?", (base_id,)
-    )
+    cursor.execute("SELECT metal, crystal, deuterium FROM bases WHERE base_id = ?", (base_id,))
     base_res = cursor.fetchone()
     if (
         base_res["metal"] < total_cost_metal
@@ -259,7 +264,7 @@ async def build_ships(
 
     # For MVP, ships are built instantly (or use queue for consistency)
     queue_id = f"q_{uuid.uuid4().hex[:12]}"
-    end_time = datetime.now(timezone.utc).isoformat()
+    end_time = datetime.now(UTC).isoformat()
     cursor.execute(
         """
         INSERT INTO build_queue (queue_id, base_id, item_type, item_name, quantity, end_time)

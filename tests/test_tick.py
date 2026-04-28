@@ -1,12 +1,16 @@
 """Tests for game tick (resource production, build completion)."""
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from starfleet.server.db import create_tables, get_connection
-from starfleet.server.tick import update_resource_production
+from starfleet.server.tick import (
+    complete_buildings,
+    complete_ships,
+    update_resource_production,
+)
 
 
 @pytest.fixture
@@ -21,7 +25,9 @@ def test_db() -> sqlite3.Connection:
     )
     cursor.execute(
         """
-        INSERT INTO bases (base_id, player_id, metal, crystal, deuterium, metal_rate, crystal_rate, deuterium_rate)
+        INSERT INTO bases
+        (base_id, player_id, metal, crystal, deuterium,
+         metal_rate, crystal_rate, deuterium_rate)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         ("b1", "p1", 100.0, 100.0, 100.0, 3600.0, 2400.0, 1200.0),
@@ -30,7 +36,9 @@ def test_db() -> sqlite3.Connection:
     return conn
 
 
-def test_update_resource_production_increases_resources(test_db: sqlite3.Connection) -> None:
+def test_update_resource_production_increases_resources(
+    test_db: sqlite3.Connection,
+) -> None:
     """update_resource_production increases resources based on rates."""
     update_resource_production(test_db, delta_seconds=1)
     cursor = test_db.cursor()
@@ -41,15 +49,18 @@ def test_update_resource_production_increases_resources(test_db: sqlite3.Connect
     assert row["crystal"] == 100.0 + 2400.0 / 3600.0  # +0.67
 
 
-from starfleet.server.tick import complete_buildings, complete_ships
-
-
-def test_complete_buildings_finishes_upgrades(test_db: sqlite3.Connection) -> None:
+def test_complete_buildings_finishes_upgrades(
+    test_db: sqlite3.Connection,
+) -> None:
     """complete_buildings finishes upgrades past their end time."""
     cursor = test_db.cursor()
     cursor.execute(
-        "INSERT INTO buildings (building_id, base_id, building_type, level, upgrade_end_time) VALUES (?, ?, ?, ?, ?)",
-        ("bld1", "b1", "metal_mine", 1, datetime.now(timezone.utc).isoformat()),
+        """
+        INSERT INTO buildings
+        (building_id, base_id, building_type, level, upgrade_end_time)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        ("bld1", "b1", "metal_mine", 1, datetime.now(UTC).isoformat()),
     )
     test_db.commit()
 
@@ -72,7 +83,7 @@ def test_complete_ships_finishes_builds(test_db: sqlite3.Connection) -> None:
         INSERT INTO build_queue (queue_id, base_id, item_type, item_name, quantity, end_time)
         VALUES (?, ?, ?, ?, ?, ?)
         """,
-        ("q1", "b1", "ship", "fighter", 5, datetime.now(timezone.utc).isoformat()),
+        ("q1", "b1", "ship", "fighter", 5, datetime.now(UTC).isoformat()),
     )
     test_db.commit()
 
@@ -83,4 +94,4 @@ def test_complete_ships_finishes_builds(test_db: sqlite3.Connection) -> None:
 
     cursor.execute("SELECT completed FROM build_queue WHERE queue_id = 'q1'")
     row = cursor.fetchone()
-    assert row["completed"] == True
+    assert row["completed"]

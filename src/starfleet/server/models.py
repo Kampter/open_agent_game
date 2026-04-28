@@ -1,6 +1,6 @@
 """Pydantic models and game configuration."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class Resources(BaseModel):

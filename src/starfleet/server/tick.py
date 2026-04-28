@@ -2,10 +2,9 @@
 
 import asyncio
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from starfleet.server.db import get_connection
-from starfleet.server.models import BUILDING_CONFIG
 
 
 def update_resource_production(conn: sqlite3.Connection, delta_seconds: float) -> None:
@@ -25,7 +24,7 @@ def update_resource_production(conn: sqlite3.Connection, delta_seconds: float) -
 
 def complete_buildings(conn: sqlite3.Connection) -> list[dict]:
     """Complete buildings whose upgrade time has passed."""
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     cursor = conn.cursor()
     cursor.execute(
         """
@@ -45,18 +44,20 @@ def complete_buildings(conn: sqlite3.Connection) -> list[dict]:
             """,
             (row["building_id"],),
         )
-        completed.append({
-            "base_id": row["base_id"],
-            "building_type": row["building_type"],
-            "new_level": row["level"] + 1,
-        })
+        completed.append(
+            {
+                "base_id": row["base_id"],
+                "building_type": row["building_type"],
+                "new_level": row["level"] + 1,
+            }
+        )
     conn.commit()
     return completed
 
 
 def complete_ships(conn: sqlite3.Connection) -> list[dict]:
     """Complete ship builds whose time has passed."""
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     cursor = conn.cursor()
     cursor.execute(
         """
@@ -72,11 +73,13 @@ def complete_ships(conn: sqlite3.Connection) -> list[dict]:
             "UPDATE build_queue SET completed = TRUE WHERE queue_id = ?",
             (row["queue_id"],),
         )
-        completed.append({
-            "base_id": row["base_id"],
-            "ship_type": row["item_name"],
-            "quantity": row["quantity"],
-        })
+        completed.append(
+            {
+                "base_id": row["base_id"],
+                "ship_type": row["item_name"],
+                "quantity": row["quantity"],
+            }
+        )
     conn.commit()
     return completed
 

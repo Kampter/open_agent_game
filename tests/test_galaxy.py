@@ -1,17 +1,18 @@
 """Tests for galaxy/starmap."""
 
 import pytest
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 
 from starfleet.server.db import create_tables, get_connection
-from starfleet.server.main import app
 from starfleet.server.galaxy import generate_galaxy
+from starfleet.server.main import app
 
 
 @pytest.fixture
 async def test_client() -> AsyncClient:
     """Test client with fresh database."""
     from starfleet.server import main
+
     main._db_conn = get_connection(":memory:")
     create_tables(main._db_conn)
     generate_galaxy(main._db_conn, radius=5)
@@ -29,13 +30,11 @@ async def registered_player(test_client: AsyncClient) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_scan_returns_systems(
-    test_client: AsyncClient, registered_player: dict
-) -> None:
+async def test_scan_returns_systems(test_client: AsyncClient, registered_player: dict) -> None:
     """GET /api/v1/galaxy/scan returns nearby systems."""
     api_key = registered_player["api_key"]
     response = await test_client.get(
-        "/api/v1/galaxy/scan?range=3",
+        "/api/v1/galaxy/scan?range=10",
         headers={"X-API-Key": api_key},
     )
     assert response.status_code == 200

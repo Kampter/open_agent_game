@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from starfleet.server.auth import RegisterRequest, register_player
 from starfleet.server.base import router as base_router
 from starfleet.server.db import create_tables, get_connection
-from starfleet.server.galaxy import generate_galaxy, router as galaxy_router
+from starfleet.server.galaxy import generate_galaxy
+from starfleet.server.galaxy import router as galaxy_router
 from starfleet.server.tick import tick_loop
 
 app = FastAPI(title="Starfleet Game Server", version="0.1.0")
