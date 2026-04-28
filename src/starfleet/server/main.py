@@ -5,9 +5,11 @@ import sqlite3
 from fastapi import FastAPI
 
 from starfleet.server.auth import RegisterRequest, register_player
+from starfleet.server.base import router as base_router
 from starfleet.server.db import create_tables, get_connection
 
 app = FastAPI(title="Starfleet Game Server", version="0.1.0")
+app.include_router(base_router)
 
 # Module-level db connection (will be overridden in tests)
 _db_conn: sqlite3.Connection | None = None

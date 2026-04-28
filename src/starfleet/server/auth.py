@@ -59,6 +59,11 @@ async def register_player(username: str, conn: sqlite3.Connection) -> AuthRespon
     )
     conn.commit()
 
+    # Import here to avoid circular import
+    from starfleet.server.base import create_player_base
+
+    create_player_base(player_id, conn)
+
     return AuthResponse(player_id=player_id, api_key=api_key)
 
 
@@ -82,7 +87,9 @@ async def get_player_by_api_key(api_key: str, conn: sqlite3.Connection) -> Playe
 
 async def get_current_player(
     x_api_key: str = Header(..., alias="X-API-Key"),
-    conn: sqlite3.Connection = Depends(lambda: get_connection()),
 ) -> Player:
     """FastAPI dependency to validate API key from header."""
+    from starfleet.server.main import get_db as main_get_db
+
+    conn = main_get_db()
     return await get_player_by_api_key(x_api_key, conn)
