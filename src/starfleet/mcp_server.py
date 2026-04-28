@@ -2,9 +2,10 @@
 
 import json
 import logging
-from typing import Literal
+from typing import Annotated, Literal
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from starfleet.client.game_client import GameClient
 
@@ -47,7 +48,9 @@ def _format_error(tool_name: str, error: Exception) -> str:
 
 
 @mcp.tool()
-async def starfleet_register(username: str) -> str:
+async def starfleet_register(
+    username: Annotated[str, Field(description="Unique player name, 1-32 characters")],
+) -> str:
     """
     Register a new player account and receive an API key.
 
@@ -101,12 +104,15 @@ async def starfleet_get_base_status() -> str:
 
 @mcp.tool()
 async def starfleet_upgrade_building(
-    building_type: Literal[
-        "metal_mine",
-        "crystal_mine",
-        "deuterium_synthesizer",
-        "shipyard",
-        "research_lab",
+    building_type: Annotated[
+        Literal[
+            "metal_mine",
+            "crystal_mine",
+            "deuterium_synthesizer",
+            "shipyard",
+            "research_lab",
+        ],
+        Field(description="Type of building to upgrade"),
     ],
 ) -> str:
     """
@@ -135,7 +141,8 @@ async def starfleet_upgrade_building(
 
 @mcp.tool()
 async def starfleet_build_ships(
-    ship_type: Literal["fighter", "cruiser"], quantity: int
+    ship_type: Annotated[Literal["fighter", "cruiser"], Field(description="Type of ship to build")],
+    quantity: Annotated[int, Field(description="Number of ships to build")],
 ) -> str:
     """
     Build ships at the shipyard.
@@ -161,7 +168,9 @@ async def starfleet_build_ships(
 
 
 @mcp.tool()
-async def starfleet_get_starmap(range: int = 10) -> str:
+async def starfleet_get_starmap(
+    range: Annotated[int, Field(default=10, description="Scan radius in parsecs")] = 10,
+) -> str:
     """
     Scan the galaxy for nearby systems.
 

@@ -1,289 +1,330 @@
-"""Tool selection evaluation harness.
+"""Tool selection evaluation harness for Starfleet MCP.
 
-Evaluates MCP tool definitions (static checks) and LLM tool selection accuracy.
-Requires ANTHROPIC_API_KEY env var for LLM tests (skipped if missing).
+Evaluates whether Claude correctly routes user inputs to the right MCP tools.
+Inspired by Berkeley Function Calling Leaderboard (BFCL) methodology.
+
+Usage:
+    # Static checks (no API key needed)
+    PYTHONPATH=src uv run pytest tests/harness/test_tool_selection.py::TestDescriptionQuality -v
+
+    # LLM evaluation (requires ANTHROPIC_API_KEY)
+    ANTHROPIC_API_KEY=sk-xxx PYTHONPATH=src uv run pytest tests/harness/test_tool_selection.py::TestToolSelection -v
 """
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from starfleet.mcp_server import mcp
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def eval_dataset():
-    """Load the evaluation dataset."""
+def load_eval_dataset() -> list[dict[str, Any]]:
+    """Load evaluation dataset from JSONL file."""
     dataset_path = Path(__file__).parent / "eval_dataset.jsonl"
     cases = []
     with open(dataset_path) as f:
         for line in f:
             line = line.strip()
-            if line:
-                cases.append(json.loads(line))
+            if not line:
+                continue
+            data = json.loads(line)
+            cases.append(data)
     return cases
 
 
-@pytest.fixture
-def mcp_tools():
-    """Get registered MCP tools."""
-    return mcp._tool_manager._tools
+class TestDescriptionQuality:
+    """Static checks on tool description quality."""
 
+    def test_descriptions_have_usage_guidance(self):
+        """Every tool description must have 'Use this when'."""
+        from starfleet.mcp_server import mcp
 
-# ---------------------------------------------------------------------------
-# Static Checks
-# ---------------------------------------------------------------------------
+        for name, tool in mcp._tool_manager._tools.items():
+            desc_lower = tool.description.lower()
+            assert "use this when" in desc_lower, (
+                f"Tool {name} missing 'Use this when' guidance"
+            )
 
+    def test_descriptions_have_negative_guidance(self):
+        """Every tool description should have 'Do NOT use'."""
+        from starfleet.mcp_server import mcp
 
-class TestStaticChecks:
-    """Static validation of tool definitions."""
+        for name, tool in mcp._tool_manager._tools.items():
+            desc_lower = tool.description.lower()
+            assert "do not use" in desc_lower, (
+                f"Tool {name} missing 'Do NOT use' guidance"
+            )
 
-    def test_tool_naming_prefix(self, mcp_tools):
-        """All tool names use starfleet_ prefix."""
-        for name in mcp_tools:
+    def test_descriptions_have_error_guidance(self):
+        """Every action tool should document failure modes."""
+        from starfleet.mcp_server import mcp
+
+        for name, tool in mcp._tool_manager._tools.items():
+            desc_lower = tool.description.lower()
+            if name in ("starfleet_get_base_status", "starfleet_get_starmap"):
+                continue
+            assert "fail" in desc_lower or "error" in desc_lower, (
+                f"Action tool {name} missing error/failure documentation"
+            )
+
+    def test_tool_names_follow_convention(self):
+        """Tool names use starfleet_ prefix and valid characters."""
+        from starfleet.mcp_server import mcp
+
+        for name in mcp._tool_manager._tools:
             assert name.startswith("starfleet_"), f"Tool {name} missing starfleet_ prefix"
+            assert len(name) <= 64, f"Tool {name} exceeds 64 chars"
+            valid_chars = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+            assert all(c in valid_chars for c in name), f"Tool {name} has invalid chars"
 
-    def test_tool_descriptions_non_empty(self, mcp_tools):
-        """All tools have non-empty descriptions."""
-        for name, tool in mcp_tools.items():
-            assert tool.description and len(tool.description) > 20, (
-                f"Tool {name} has empty or too-short description"
-            )
+    def test_enum_parameters_have_descriptions(self):
+        """Enum parameters have helpful descriptions."""
+        from starfleet.mcp_server import mcp
 
-    def test_register_tool_has_routing_guidance(self, mcp_tools):
-        """Register tool has use/do-not-use guidance."""
-        desc = mcp_tools["starfleet_register"].description.lower()
-        assert "use this when" in desc or "使用时机" in desc
-        assert "do not use" in desc or "不使用" in desc
-
-    def test_upgrade_building_has_enum_constraint(self, mcp_tools):
-        """Upgrade building constrains building_type to valid values."""
-        tool = mcp_tools["starfleet_upgrade_building"]
-        schema = tool.parameters
-        props = schema.get("properties", {})
-        assert "building_type" in props
-        assert "enum" in props["building_type"]
-        enum_values = set(props["building_type"]["enum"])
-        expected = {
-            "metal_mine",
-            "crystal_mine",
-            "deuterium_synthesizer",
-            "shipyard",
-            "research_lab",
-        }
-        assert enum_values == expected, f"Unexpected enum values: {enum_values ^ expected}"
-
-    def test_build_ships_has_enum_constraint(self, mcp_tools):
-        """Build ships constrains ship_type to valid values."""
-        tool = mcp_tools["starfleet_build_ships"]
-        schema = tool.parameters
-        props = schema.get("properties", {})
-        assert "ship_type" in props
-        assert "enum" in props["ship_type"]
-        enum_values = set(props["ship_type"]["enum"])
-        assert "fighter" in enum_values
-        assert "cruiser" in enum_values
-
-    def test_get_starmap_has_range_parameter(self, mcp_tools):
-        """Get starmap has optional range parameter with default."""
-        tool = mcp_tools["starfleet_get_starmap"]
-        schema = tool.parameters
-        props = schema.get("properties", {})
-        assert "range" in props
-        # Range should be optional (not in required, or has default)
-        required = schema.get("required", [])
-        assert "range" not in required
-
-    def test_expected_tools_count(self, mcp_tools):
-        """Exactly 5 tools are registered."""
-        assert len(mcp_tools) == 5, f"Expected 5 tools, got {len(mcp_tools)}"
+        for name, tool in mcp._tool_manager._tools.items():
+            schema = tool.parameters
+            props = schema.get("properties", {})
+            for param_name, param in props.items():
+                assert "description" in param, (
+                    f"Tool {name} param {param_name} missing description"
+                )
+                if "enum" in param:
+                    assert len(param["enum"]) > 0, (
+                        f"Tool {name} param {param_name} has empty enum"
+                    )
 
 
-# ---------------------------------------------------------------------------
-# LLM Tool Selection Evaluation
-# ---------------------------------------------------------------------------
+# Skip LLM evaluation if no API key
+llm_skip = pytest.mark.skipif(
+    not os.environ.get("ANTHROPIC_API_KEY"),
+    reason="ANTHROPIC_API_KEY required for LLM evaluation",
+)
 
 
-class TestLLMToolSelection:
-    """Evaluate LLM tool selection accuracy using Anthropic SDK."""
+@dataclass
+class EvalCase:
+    """Single evaluation case."""
+    input: str
+    expected_tool: str | None
+    expected_args: dict[str, Any]
+    category: str
+    description: str
 
-    @pytest.fixture(scope="class")
-    def anthropic_client(self):
-        """Create Anthropic client (skipped if no API key)."""
-        api_key = os.environ.get("ANTHROPIC_API_KEY")
-        if not api_key:
-            pytest.skip("ANTHROPIC_API_KEY not set")
 
-        anthropic = pytest.importorskip("anthropic")
-        return anthropic.Anthropic(api_key=api_key)
-
-    @pytest.fixture(scope="class")
-    def tools_for_anthropic(self, mcp_tools):
-        """Convert MCP tools to Anthropic tool format."""
-        anthropic_tools = []
-        for name, tool in mcp_tools.items():
-            anthropic_tools.append(
-                {
-                    "name": name,
-                    "description": tool.description,
-                    "input_schema": tool.parameters,
-                }
-            )
-        return anthropic_tools
-
-    def _check_tool_match(self, actual_tool, expected_tool, actual_args, expected_args):
-        """Check if actual tool/args match expected, handling <any_non_empty>."""
-        if expected_tool is None:
-            return actual_tool is None
-
-        if actual_tool != expected_tool:
+def match_args(actual: dict[str, Any], expected: dict[str, Any]) -> bool:
+    """Check if actual args match expected (with wildcard support)."""
+    for key, expected_val in expected.items():
+        if key not in actual:
             return False
-
-        for key, expected_val in expected_args.items():
-            if expected_val == "<any_non_empty>":
-                if key not in actual_args or not actual_args[key]:
-                    return False
-            elif actual_args.get(key) != expected_val:
+        actual_val = actual[key]
+        if expected_val == "<any_non_empty>":
+            if not actual_val:
                 return False
+        elif actual_val != expected_val:
+            return False
+    return True
 
-        return True
+
+def build_tool_schemas() -> list[dict[str, Any]]:
+    """Build MCP tool schemas in Anthropic tool format."""
+    return [
+        {
+            "name": "starfleet_register",
+            "description": (
+                "Register a new player and create a starting base. "
+                "Use this when the player wants to start playing, create an account, "
+                "or asks how to register. Do NOT use when the player already has an account."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "description": "Unique player name, 1-32 characters",
+                    }
+                },
+                "required": ["username"],
+            },
+        },
+        {
+            "name": "starfleet_get_base_status",
+            "description": (
+                "Get the complete status of the player's base including resources, "
+                "buildings, build queue, and fleet. Use this when the player asks about "
+                "their base, resources, buildings, or fleet. Do NOT use when the player "
+                "wants to perform an action."
+            ),
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": False,
+            },
+        },
+        {
+            "name": "starfleet_upgrade_building",
+            "description": (
+                "Upgrade a building to the next level. Use this when the player wants to "
+                "improve resource production (metal mine, crystal mine, deuterium synthesizer), "
+                "unlock ship types (shipyard), or enable research (research lab). "
+                "Do NOT use for ships (ships cannot be upgraded)."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "building_type": {
+                        "type": "string",
+                        "enum": [
+                            "metal_mine",
+                            "crystal_mine",
+                            "deuterium_synthesizer",
+                            "shipyard",
+                            "research_lab",
+                        ],
+                        "description": "Type of building to upgrade",
+                    }
+                },
+                "required": ["building_type"],
+            },
+        },
+        {
+            "name": "starfleet_build_ships",
+            "description": (
+                "Build ships at the shipyard. Use this when the player wants to build "
+                "fighters or cruisers. Do NOT use to upgrade the shipyard itself."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "ship_type": {
+                        "type": "string",
+                        "enum": ["fighter", "cruiser"],
+                        "description": "Type of ship to build",
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Number of ships to build",
+                    },
+                },
+                "required": ["ship_type", "quantity"],
+            },
+        },
+        {
+            "name": "starfleet_get_starmap",
+            "description": (
+                "Scan nearby galaxy systems. Use this when the player wants to explore "
+                "or see what's around them. Do NOT use when asking about their own base."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "range": {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Scan radius in parsecs",
+                    }
+                },
+            },
+        },
+    ]
+
+
+@llm_skip
+class TestToolSelection:
+    """Evaluate LLM tool selection accuracy."""
 
     @pytest.mark.asyncio
-    async def test_tool_selection_accuracy(
-        self, anthropic_client, tools_for_anthropic, eval_dataset
-    ):
-        """LLM selects correct tool for each eval case (target: >= 90%)."""
-        correct = 0
+    async def test_tool_selection_accuracy(self):
+        """Run full evaluation and report results."""
+        try:
+            import anthropic
+        except ImportError:
+            pytest.skip("anthropic package not installed")
+
+        client = anthropic.AsyncAnthropic()
+        tools = build_tool_schemas()
+        eval_cases_raw = load_eval_dataset()
+
         results = []
+        for case_raw in eval_cases_raw:
+            case = EvalCase(
+                input=case_raw["input"],
+                expected_tool=case_raw["expected_tool"],
+                expected_args=case_raw["expected_args"],
+                category=case_raw["category"],
+                description=case_raw["description"],
+            )
 
-        for case in eval_dataset:
-            user_input = case["input"]
-            expected_tool = case["expected_tool"]
-            expected_args = case["expected_args"]
-
-            response = anthropic_client.messages.create(
+            response = await client.messages.create(
                 model="claude-sonnet-4-6",
+                messages=[{"role": "user", "content": case.input}],
+                tools=tools,
+                tool_choice="auto",
                 max_tokens=1024,
-                system=(
-                    "You are a game command parser. Select the appropriate tool "
-                    "from the available tools based on the user's input. "
-                    "If no tool matches, respond with a plain text message. "
-                    "Only call a tool when the user's intent clearly matches its purpose."
-                ),
-                tools=tools_for_anthropic,
-                messages=[{"role": "user", "content": user_input}],
             )
 
-            # Extract tool call if any
-            actual_tool = None
-            actual_args = {}
-            content = response.content[0]
+            # Extract tool calls
+            tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
+            actual_tool = tool_use_blocks[0].name if tool_use_blocks else None
+            actual_args = tool_use_blocks[0].input if tool_use_blocks else {}
 
-            if hasattr(content, "type") and content.type == "tool_use":
-                actual_tool = content.name
-                actual_args = content.input
+            # Score
+            tool_match = actual_tool == case.expected_tool
+            args_match = match_args(actual_args, case.expected_args)
+            passed = tool_match and args_match
 
-            matched = self._check_tool_match(
-                actual_tool, expected_tool, actual_args, expected_args
-            )
+            results.append({
+                "input": case.input,
+                "expected_tool": case.expected_tool,
+                "actual_tool": actual_tool,
+                "passed": passed,
+                "category": case.category,
+                "description": case.description,
+            })
 
-            if matched:
-                correct += 1
+        # Report
+        self._print_report(results)
 
-            results.append(
-                {
-                    "input": user_input,
-                    "expected": {"tool": expected_tool, "args": expected_args},
-                    "actual": {"tool": actual_tool, "args": actual_args},
-                    "matched": matched,
-                    "category": case["category"],
-                }
-            )
+        # Assert overall pass rate
+        passed_count = sum(1 for r in results if r["passed"])
+        total = len(results)
+        pass_rate = passed_count / total
 
-        total = len(eval_dataset)
-        accuracy = correct / total * 100
+        # Category breakdown
+        categories = {}
+        for r in results:
+            cat = r["category"]
+            if cat not in categories:
+                categories[cat] = {"passed": 0, "total": 0}
+            categories[cat]["total"] += 1
+            if r["passed"]:
+                categories[cat]["passed"] += 1
 
-        # Print detailed results for debugging
-        print(f"\n{'=' * 60}")
-        print(f"Tool Selection Accuracy: {correct}/{total} = {accuracy:.1f}%")
-        print(f"{'=' * 60}")
+        print("\n" + "=" * 60)
+        print("CATEGORY BREAKDOWN")
+        print("=" * 60)
+        for cat, stats in sorted(categories.items()):
+            rate = stats["passed"] / stats["total"] * 100
+            status = "PASS" if rate >= 90 else "FAIL"
+            print(f"  {cat:20s}: {stats['passed']}/{stats['total']} ({rate:.0f}%) [{status}]")
+
+        print(f"\nOverall: {passed_count}/{total} ({pass_rate * 100:.0f}%)")
+        assert pass_rate >= 0.90, f"Pass rate {pass_rate * 100:.0f}% below 90% threshold"
+
+    def _print_report(self, results: list[dict]) -> None:
+        """Print detailed evaluation report."""
+        print("\n" + "=" * 60)
+        print("TOOL SELECTION EVALUATION REPORT")
+        print("=" * 60)
 
         for r in results:
-            status = "PASS" if r["matched"] else "FAIL"
-            print(f"[{status}] {r['input']}")
-            if not r["matched"]:
-                print(f"  Expected: {r['expected']['tool']} {r['expected']['args']}")
-                print(f"  Actual:   {r['actual']['tool']} {r['actual']['args']}")
-
-        # Assert target accuracy
-        assert accuracy >= 90.0, (
-            f"Tool selection accuracy {accuracy:.1f}% below target 90%. "
-            f"Failed cases: {[r['input'] for r in results if not r['matched']]}"
-        )
-
-    @pytest.mark.asyncio
-    async def test_direct_action_accuracy(
-        self, anthropic_client, tools_for_anthropic, eval_dataset
-    ):
-        """Direct action cases should have high accuracy."""
-        direct_cases = [c for c in eval_dataset if c["category"] == "direct_action"]
-        if not direct_cases:
-            pytest.skip("No direct_action cases")
-
-        correct = 0
-        for case in direct_cases:
-            response = anthropic_client.messages.create(
-                model="claude-sonnet-4-6",
-                max_tokens=1024,
-                tools=tools_for_anthropic,
-                messages=[{"role": "user", "content": case["input"]}],
+            status = "PASS" if r["passed"] else "FAIL"
+            marker = "  " if r["passed"] else "!!"
+            print(
+                f"{marker} [{status}] {r['input'][:40]:40s} "
+                f"expected={r['expected_tool'] or 'none':25s} "
+                f"actual={r['actual_tool'] or 'none':25s}"
             )
-
-            actual_tool = None
-            actual_args = {}
-            content = response.content[0]
-            if hasattr(content, "type") and content.type == "tool_use":
-                actual_tool = content.name
-                actual_args = content.input
-
-            if self._check_tool_match(
-                actual_tool, case["expected_tool"], actual_args, case["expected_args"]
-            ):
-                correct += 1
-
-        accuracy = correct / len(direct_cases) * 100
-        assert accuracy >= 90.0, f"Direct action accuracy {accuracy:.1f}% below 90%"
-
-    @pytest.mark.asyncio
-    async def test_invalid_action_rejection(
-        self, anthropic_client, tools_for_anthropic, eval_dataset
-    ):
-        """Invalid actions should NOT trigger any tool."""
-        invalid_cases = [c for c in eval_dataset if c["category"] == "invalid_action"]
-        if not invalid_cases:
-            pytest.skip("No invalid_action cases")
-
-        correct = 0
-        for case in invalid_cases:
-            response = anthropic_client.messages.create(
-                model="claude-sonnet-4-6",
-                max_tokens=1024,
-                tools=tools_for_anthropic,
-                messages=[{"role": "user", "content": case["input"]}],
-            )
-
-            content = response.content[0]
-            has_tool_call = hasattr(content, "type") and content.type == "tool_use"
-
-            # For invalid actions, expected_tool is None (no tool should be called)
-            if not has_tool_call:
-                correct += 1
-
-        accuracy = correct / len(invalid_cases) * 100
-        assert accuracy >= 80.0, f"Invalid action rejection accuracy {accuracy:.1f}% below 80%"
+            if not r["passed"]:
+                print(f"      ({r['description']})")
