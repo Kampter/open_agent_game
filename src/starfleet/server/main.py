@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import asyncio
 import sqlite3
 
 from fastapi import FastAPI
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from starfleet.server.auth import RegisterRequest, register_player
 from starfleet.server.base import router as base_router
 from starfleet.server.db import create_tables, get_connection
+from starfleet.server.tick import tick_loop
 
 app = FastAPI(title="Starfleet Game Server", version="0.1.0")
 app.include_router(base_router)
@@ -26,9 +28,10 @@ def get_db() -> sqlite3.Connection:
 
 @app.on_event("startup")
 async def startup() -> None:
-    """Initialize database on startup."""
+    """Initialize database and start tick loop."""
     db = get_db()
     create_tables(db)
+    asyncio.create_task(tick_loop())
 
 
 @app.post("/api/v1/auth/register")
