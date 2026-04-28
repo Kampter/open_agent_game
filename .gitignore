@@ -30,14 +30,27 @@ env/
 *.swp
 *.swo
 
-*.db
-*.sqlite
-*.sqlite3
+# === SECURITY: Server-side code must NEVER be committed to this public repo ===
+# This is the open-source client repository. All server-side code lives in
+# the private monorepo (github.com/Kampter/starfleet).
+#
+# If you see these files in `git status`, you are working in the WRONG repo.
+# Switch to the private repository for server development.
 
-# Server-side code — private, do not push to public repo
 src/starfleet/server/
-tests/test_auth.py
-tests/test_base.py
-tests/test_db.py
-tests/test_galaxy.py
-tests/test_tick.py
+src/starfleet/agent/
+src/starfleet/mcp_server.py
+src/starfleet/server/**
+src/starfleet/agent/**
+tests/test_*.py
+tests/harness/
+tests/conftest.py
+docs/
+CLAUDE.md
+main.py
+skills-lock.json
+
+# Cache directories
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

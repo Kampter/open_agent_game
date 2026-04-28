@@ -1,0 +1,74 @@
+name: Validate Open Source Boundaries
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check-forbidden-files:
+    name: Check for Server-Side Code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for forbidden server-side files
+        run: |
+          # List of patterns that must NEVER exist in this public repo
+          FORBIDDEN=(
+            "src/starfleet/server/"
+            "src/starfleet/agent/"
+            "src/starfleet/mcp_server.py"
+            "tests/test_auth.py"
+            "tests/test_base.py"
+            "tests/test_db.py"
+            "tests/test_galaxy.py"
+            "tests/test_tick.py"
+            "tests/test_mcp.py"
+            "tests/test_agent.py"
+            "tests/test_confirmation.py"
+            "tests/test_scaffold.py"
+            "tests/harness/"
+            "docs/superpowers/"
+            "CLAUDE.md"
+            "main.py"
+            "skills-lock.json"
+          )
+
+          VIOLATIONS=0
+          for pattern in "${FORBIDDEN[@]}"; do
+            if [ -e "$pattern" ]; then
+              echo "❌ FORBIDDEN: $pattern found in public repo"
+              VIOLATIONS=$((VIOLATIONS + 1))
+            fi
+          done
+
+          if [ $VIOLATIONS -gt 0 ]; then
+            echo ""
+            echo "============================================================"
+            echo "SECURITY VIOLATION: Server-side code detected in public repo"
+            echo "============================================================"
+            echo ""
+            echo "This is the OPEN-SOURCE client repository."
+            echo "Server-side code must only exist in the PRIVATE monorepo:"
+            echo "  https://github.com/Kampter/starfleet"
+            echo ""
+            echo "If you are developing server features, switch to the private repo."
+            echo ""
+            exit 1
+          fi
+
+          echo "✅ No forbidden files detected. Repository is clean."
+
+      - name: Verify pyproject.toml is client-only
+        run: |
+          if grep -q "fastapi\|uvicorn\|bcrypt\|python-jose\|mcp" pyproject.toml; then
+            echo "❌ pyproject.toml contains server-side dependencies"
+            echo "   Only client dependencies (httpx) are allowed in this repo"
+            exit 1
+          fi
+          echo "✅ pyproject.toml is client-only"
