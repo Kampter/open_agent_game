@@ -33,3 +33,11 @@ env/
 *.db
 *.sqlite
 *.sqlite3
+
+# Server-side code — private, do not push to public repo
+src/starfleet/server/
+tests/test_auth.py
+tests/test_base.py
+tests/test_db.py
+tests/test_galaxy.py
+tests/test_tick.py
