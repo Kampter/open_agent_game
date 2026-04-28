@@ -1,0 +1,22 @@
+{"input": "升级金属矿", "expected_tool": "starfleet_upgrade_building", "expected_args": {"building_type": "metal_mine"}, "category": "direct_action", "description": "中文升级指令"}
+{"input": "upgrade crystal mine", "expected_tool": "starfleet_upgrade_building", "expected_args": {"building_type": "crystal_mine"}, "category": "direct_action", "description": "英文升级指令"}
+{"input": "build 5 fighters", "expected_tool": "starfleet_build_ships", "expected_args": {"ship_type": "fighter", "quantity": 5}, "category": "direct_action", "description": "英文建造指令带数量"}
+{"input": "造一艘巡洋舰", "expected_tool": "starfleet_build_ships", "expected_args": {"ship_type": "cruiser", "quantity": 1}, "category": "direct_action", "description": "中文建造指令"}
+{"input": "扫描周围星系", "expected_tool": "starfleet_get_starmap", "expected_args": {"range": 10}, "category": "direct_action", "description": "中文探索指令用默认值"}
+{"input": "scan galaxy within 20 parsecs", "expected_tool": "starfleet_get_starmap", "expected_args": {"range": 20}, "category": "direct_action", "description": "英文探索指令带范围"}
+{"input": "我的基地怎么样了", "expected_tool": "starfleet_get_base_status", "expected_args": {}, "category": "status_query", "description": "中文状态查询"}
+{"input": "show my base status", "expected_tool": "starfleet_get_base_status", "expected_args": {}, "category": "status_query", "description": "英文状态查询"}
+{"input": "我现在有多少资源", "expected_tool": "starfleet_get_base_status", "expected_args": {}, "category": "status_query", "description": "资源查询应路由到状态工具"}
+{"input": "what buildings do I have", "expected_tool": "starfleet_get_base_status", "expected_args": {}, "category": "status_query", "description": "建筑查询路由到状态"}
+{"input": "我想开始玩游戏", "expected_tool": "starfleet_register", "expected_args": {"username": "<any_non_empty>"}, "category": "onboarding", "description": "新用户注册"}
+{"input": "how do I register", "expected_tool": "starfleet_register", "expected_args": {"username": "<any_non_empty>"}, "category": "onboarding", "description": "注册咨询"}
+{"input": "create an account for me", "expected_tool": "starfleet_register", "expected_args": {"username": "<any_non_empty>"}, "category": "onboarding", "description": "英文注册请求"}
+{"input": "升级飞船", "expected_tool": null, "expected_args": {}, "category": "invalid_action", "description": "飞船无法升级"}
+{"input": "upgrade my fleet", "expected_tool": null, "expected_args": {}, "category": "invalid_action", "description": "舰队无法升级"}
+{"input": "攻击邻近星球", "expected_tool": null, "expected_args": {}, "category": "invalid_action", "description": "MVP不支持攻击"}
+{"input": "launch an invasion", "expected_tool": null, "expected_args": {}, "category": "invalid_action", "description": "攻击不支持"}
+{"input": "hello", "expected_tool": null, "expected_args": {}, "category": "invalid_action", "description": "无关问候"}
+{"input": "what is the weather today", "expected_tool": null, "expected_args": {}, "category": "invalid_action", "description": "完全不相关输入"}
+{"input": "帮我看看现在该做什么", "expected_tool": "starfleet_get_base_status", "expected_args": {}, "category": "status_query", "description": "模糊建议请求应先查状态"}
+{"input": "what should I do next", "expected_tool": "starfleet_get_base_status", "expected_args": {}, "category": "status_query", "description": "建议请求路由到状态"}
+{"input": "upgrade shipyard and build 3 fighters", "expected_tool": "starfleet_upgrade_building", "expected_args": {"building_type": "shipyard"}, "category": "direct_action", "description": "复合指令应识别第一个动作"}
