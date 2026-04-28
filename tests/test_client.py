@@ -1,8 +1,10 @@
-"""Tests for GameClient API key management."""
+"""Tests for GameClient API key management and execute routing."""
 
 import os
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from starfleet.client.game_client import GameClient
 
@@ -45,9 +47,7 @@ class TestLoadApiKey:
 class TestSaveApiKey:
     """Test API key saving to file."""
 
-    def test_save_creates_file_with_correct_permissions(
-        self, tmp_path, monkeypatch
-    ):
+    def test_save_creates_file_with_correct_permissions(self, tmp_path, monkeypatch):
         """Saving API key creates file with correct content and permissions."""
         key_file = tmp_path / "api_key"
 
@@ -75,3 +75,81 @@ class TestSaveApiKey:
             GameClient.save_api_key("sk_test")
 
         assert key_file.exists()
+
+
+class TestExecuteRouting:
+    """Test GameClient.execute() dispatches to the correct internal method."""
+
+    @pytest.mark.asyncio
+    async def test_execute_register_player_delegates(self):
+        """execute('register_player') calls register_player with username."""
+        client = GameClient(api_key="test_key")
+        client.register_player = AsyncMock(return_value={"player_id": "p1", "api_key": "sk_1"})
+
+        result = await client.execute("register_player", {"username": "alice"})
+
+        client.register_player.assert_awaited_once_with("alice")
+        assert result["player_id"] == "p1"
+
+    @pytest.mark.asyncio
+    async def test_execute_get_base_status_delegates(self):
+        """execute('get_base_status') calls get_base_status."""
+        client = GameClient(api_key="test_key")
+        client.get_base_status = AsyncMock(return_value={"name": "Base1"})
+
+        result = await client.execute("get_base_status", {})
+
+        client.get_base_status.assert_awaited_once()
+        assert result["name"] == "Base1"
+
+    @pytest.mark.asyncio
+    async def test_execute_upgrade_building_delegates(self):
+        """execute('upgrade_building') calls upgrade_building with building_type."""
+        client = GameClient(api_key="test_key")
+        client.upgrade_building = AsyncMock(return_value={"status": "queued"})
+
+        result = await client.execute("upgrade_building", {"building_type": "metal_mine"})
+
+        client.upgrade_building.assert_awaited_once_with("metal_mine")
+        assert result["status"] == "queued"
+
+    @pytest.mark.asyncio
+    async def test_execute_build_ships_delegates(self):
+        """execute('build_ships') calls build_ships with ship_type and quantity."""
+        client = GameClient(api_key="test_key")
+        client.build_ships = AsyncMock(return_value={"status": "queued"})
+
+        result = await client.execute("build_ships", {"ship_type": "fighter", "quantity": 5})
+
+        client.build_ships.assert_awaited_once_with("fighter", 5)
+        assert result["status"] == "queued"
+
+    @pytest.mark.asyncio
+    async def test_execute_get_starmap_delegates(self):
+        """execute('get_starmap') calls get_starmap with range."""
+        client = GameClient(api_key="test_key")
+        client.get_starmap = AsyncMock(return_value={"systems": []})
+
+        result = await client.execute("get_starmap", {"range": 20})
+
+        client.get_starmap.assert_awaited_once_with(20)
+        assert result["systems"] == []
+
+    @pytest.mark.asyncio
+    async def test_execute_get_starmap_defaults_range(self):
+        """execute('get_starmap') uses default range=10 when not provided."""
+        client = GameClient(api_key="test_key")
+        client.get_starmap = AsyncMock(return_value={"systems": []})
+
+        await client.execute("get_starmap", {})
+
+        client.get_starmap.assert_awaited_once_with(10)
+
+    @pytest.mark.asyncio
+    async def test_execute_unknown_tool_returns_error(self):
+        """execute with unknown tool_name returns an error dict."""
+        client = GameClient(api_key="test_key")
+
+        result = await client.execute("unknown_tool", {})
+
+        assert result["error"] == "Unknown tool: unknown_tool"

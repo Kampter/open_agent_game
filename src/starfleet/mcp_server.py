@@ -34,9 +34,7 @@ def _format_result(tool_name: str, result: dict) -> str:
     )
 
 
-def _format_error(
-    tool_name: str, error: Exception, suggestion: str = ""
-) -> str:
+def _format_error(tool_name: str, error: Exception, suggestion: str = "") -> str:
     """Format structured error response for LLM self-correction."""
     error_data: dict[str, object] = {
         "isError": True,
@@ -150,8 +148,7 @@ async def starfleet_upgrade_building(
             "starfleet_upgrade_building",
             e,
             suggestion=(
-                "Check resources with starfleet_get_base_status or wait for "
-                "current upgrade."
+                "Check resources with starfleet_get_base_status or wait for current upgrade."
             ),
         )
 
@@ -162,7 +159,7 @@ async def starfleet_build_ships(
         Literal["fighter", "cruiser"],
         Field(description="Type of ship to build"),
     ],
-    quantity: Annotated[int, Field(description="Number of ships to build")],
+    quantity: Annotated[int, Field(description="Number of ships to build", ge=1)],
 ) -> str:
     """
     Build ships at the shipyard.

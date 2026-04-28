@@ -44,9 +44,7 @@ class TestDescriptionQuality:
 
         for name, tool in mcp._tool_manager._tools.items():
             desc_lower = tool.description.lower()
-            assert "use this when" in desc_lower, (
-                f"Tool {name} missing 'Use this when' guidance"
-            )
+            assert "use this when" in desc_lower, f"Tool {name} missing 'Use this when' guidance"
 
     def test_descriptions_have_negative_guidance(self):
         """Every tool description should have 'Do NOT use'."""
@@ -54,9 +52,7 @@ class TestDescriptionQuality:
 
         for name, tool in mcp._tool_manager._tools.items():
             desc_lower = tool.description.lower()
-            assert "do not use" in desc_lower, (
-                f"Tool {name} missing 'Do NOT use' guidance"
-            )
+            assert "do not use" in desc_lower, f"Tool {name} missing 'Do NOT use' guidance"
 
     def test_descriptions_have_error_guidance(self):
         """Every action tool should document failure modes."""
@@ -88,13 +84,9 @@ class TestDescriptionQuality:
             schema = tool.parameters
             props = schema.get("properties", {})
             for param_name, param in props.items():
-                assert "description" in param, (
-                    f"Tool {name} param {param_name} missing description"
-                )
+                assert "description" in param, f"Tool {name} param {param_name} missing description"
                 if "enum" in param:
-                    assert len(param["enum"]) > 0, (
-                        f"Tool {name} param {param_name} has empty enum"
-                    )
+                    assert len(param["enum"]) > 0, f"Tool {name} param {param_name} has empty enum"
 
 
 # Skip LLM evaluation if no API key
@@ -107,6 +99,7 @@ llm_skip = pytest.mark.skipif(
 @dataclass
 class EvalCase:
     """Single evaluation case."""
+
     input: str
     expected_tool: str | None
     expected_args: dict[str, Any]
@@ -129,105 +122,20 @@ def match_args(actual: dict[str, Any], expected: dict[str, Any]) -> bool:
 
 
 def build_tool_schemas() -> list[dict[str, Any]]:
-    """Build MCP tool schemas in Anthropic tool format."""
+    """Build MCP tool schemas dynamically from mcp_server.py in Anthropic format.
+
+    Mirrors the exact descriptions and JSON schemas exposed by the MCP server,
+    ensuring the LLM evaluation tests against the real tool definitions.
+    """
+    from starfleet.mcp_server import mcp
+
     return [
         {
-            "name": "starfleet_register",
-            "description": (
-                "Register a new player and create a starting base. "
-                "Use this when the player wants to start playing, create an account, "
-                "or asks how to register. Do NOT use when the player already has an account."
-            ),
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "username": {
-                        "type": "string",
-                        "description": "Unique player name, 1-32 characters",
-                    }
-                },
-                "required": ["username"],
-            },
-        },
-        {
-            "name": "starfleet_get_base_status",
-            "description": (
-                "Get the complete status of the player's base including resources, "
-                "buildings, build queue, and fleet. Use this when the player asks about "
-                "their base, resources, buildings, or fleet. Do NOT use when the player "
-                "wants to perform an action."
-            ),
-            "input_schema": {
-                "type": "object",
-                "additionalProperties": False,
-            },
-        },
-        {
-            "name": "starfleet_upgrade_building",
-            "description": (
-                "Upgrade a building to the next level. Use this when the player wants to "
-                "improve resource production (metal mine, crystal mine, deuterium synthesizer), "
-                "unlock ship types (shipyard), or enable research (research lab). "
-                "Do NOT use for ships (ships cannot be upgraded)."
-            ),
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "building_type": {
-                        "type": "string",
-                        "enum": [
-                            "metal_mine",
-                            "crystal_mine",
-                            "deuterium_synthesizer",
-                            "shipyard",
-                            "research_lab",
-                        ],
-                        "description": "Type of building to upgrade",
-                    }
-                },
-                "required": ["building_type"],
-            },
-        },
-        {
-            "name": "starfleet_build_ships",
-            "description": (
-                "Build ships at the shipyard. Use this when the player wants to build "
-                "fighters or cruisers. Do NOT use to upgrade the shipyard itself."
-            ),
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "ship_type": {
-                        "type": "string",
-                        "enum": ["fighter", "cruiser"],
-                        "description": "Type of ship to build",
-                    },
-                    "quantity": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": "Number of ships to build",
-                    },
-                },
-                "required": ["ship_type", "quantity"],
-            },
-        },
-        {
-            "name": "starfleet_get_starmap",
-            "description": (
-                "Scan nearby galaxy systems. Use this when the player wants to explore "
-                "or see what's around them. Do NOT use when asking about their own base."
-            ),
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "range": {
-                        "type": "integer",
-                        "default": 10,
-                        "description": "Scan radius in parsecs",
-                    }
-                },
-            },
-        },
+            "name": name,
+            "description": tool.description,
+            "input_schema": tool.parameters,
+        }
+        for name, tool in mcp._tool_manager._tools.items()
     ]
 
 
@@ -275,14 +183,16 @@ class TestToolSelection:
             args_match = match_args(actual_args, case.expected_args)
             passed = tool_match and args_match
 
-            results.append({
-                "input": case.input,
-                "expected_tool": case.expected_tool,
-                "actual_tool": actual_tool,
-                "passed": passed,
-                "category": case.category,
-                "description": case.description,
-            })
+            results.append(
+                {
+                    "input": case.input,
+                    "expected_tool": case.expected_tool,
+                    "actual_tool": actual_tool,
+                    "passed": passed,
+                    "category": case.category,
+                    "description": case.description,
+                }
+            )
 
         # Report
         self._print_report(results)
