@@ -7,7 +7,7 @@ from fastapi import FastAPI
 
 from starfleet.server.auth import RegisterRequest, register_player
 from starfleet.server.base import router as base_router
-from starfleet.server.db import create_tables, get_connection
+from starfleet.server.db import _db_lock, create_tables, get_connection
 from starfleet.server.galaxy import generate_galaxy
 from starfleet.server.galaxy import router as galaxy_router
 from starfleet.server.tick import tick_loop
@@ -41,12 +41,14 @@ async def startup() -> None:
 @app.post("/api/v1/auth/register")
 async def register(request: RegisterRequest) -> dict:
     """Register a new player."""
-    result = await register_player(request.username, get_db())
+    async with _db_lock:
+        result = await register_player(request.username, get_db())
     return result.model_dump()
 
 
 @app.post("/api/v1/auth/login")
 async def login(request: RegisterRequest) -> dict:
     """Login: for MVP, same as register (generates new API key)."""
-    result = await register_player(request.username, get_db())
+    async with _db_lock:
+        result = await register_player(request.username, get_db())
     return result.model_dump()

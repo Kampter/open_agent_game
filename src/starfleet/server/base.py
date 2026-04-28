@@ -2,12 +2,13 @@
 
 import sqlite3
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from starfleet.server.auth import Player, get_current_player
+from starfleet.server.db import _db_lock
 from starfleet.server.models import BUILDING_CONFIG, SHIP_CONFIG
 
 router = APIRouter(prefix="/api/v1/base")
@@ -83,6 +84,12 @@ def get_player_base(player_id: str, conn: sqlite3.Connection) -> dict:
         for row in cursor.fetchall()
     ]
 
+    cursor.execute(
+        "SELECT ship_type, quantity FROM base_ships WHERE base_id = ?",
+        (base_row["base_id"],),
+    )
+    fleet = {row["ship_type"]: row["quantity"] for row in cursor.fetchall()}
+
     return {
         "base_id": base_row["base_id"],
         "name": base_row["name"],
@@ -99,6 +106,7 @@ def get_player_base(player_id: str, conn: sqlite3.Connection) -> dict:
         },
         "buildings": buildings,
         "build_queue": queue,
+        "fleet": fleet,
     }
 
 
@@ -108,7 +116,8 @@ async def base_status(
     conn: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     """Get current base status."""
-    return get_player_base(player.player_id, conn)
+    async with _db_lock:
+        return get_player_base(player.player_id, conn)
 
 
 class UpgradeRequest(BaseModel):
@@ -124,74 +133,78 @@ async def upgrade_building(
     conn: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     """Upgrade a building to the next level."""
-    cursor = conn.cursor()
-
-    # Get base
-    cursor.execute("SELECT base_id FROM bases WHERE player_id = ?", (player.player_id,))
-    row = cursor.fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Base not found")
-    base_id = row["base_id"]
-
-    # Get current building level
-    cursor.execute(
-        "SELECT level FROM buildings WHERE base_id = ? AND building_type = ?",
-        (base_id, request.building_type),
-    )
-    building_row = cursor.fetchone()
-    if not building_row:
+    if request.building_type not in BUILDING_CONFIG:
         raise HTTPException(status_code=400, detail="Invalid building type")
 
-    current_level = building_row["level"]
-    target_level = current_level + 1
+    async with _db_lock:
+        cursor = conn.cursor()
 
-    # Check if already upgrading
-    cursor.execute(
-        """
-        SELECT 1 FROM buildings
-        WHERE base_id = ? AND building_type = ? AND upgrade_end_time IS NOT NULL
-        """,
-        (base_id, request.building_type),
-    )
-    if cursor.fetchone():
-        raise HTTPException(status_code=400, detail="Building already upgrading")
+        # Get base
+        cursor.execute("SELECT base_id FROM bases WHERE player_id = ?", (player.player_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Base not found")
+        base_id = row["base_id"]
 
-    # Calculate cost
-    config = BUILDING_CONFIG[request.building_type]
-    multiplier = config.cost_multiplier**target_level
-    cost_metal = config.base_cost.metal * multiplier
-    cost_crystal = config.base_cost.crystal * multiplier
+        # Get current building level
+        cursor.execute(
+            "SELECT level FROM buildings WHERE base_id = ? AND building_type = ?",
+            (base_id, request.building_type),
+        )
+        building_row = cursor.fetchone()
+        if not building_row:
+            raise HTTPException(status_code=400, detail="Invalid building type")
 
-    # Check resources
-    cursor.execute("SELECT metal, crystal FROM bases WHERE base_id = ?", (base_id,))
-    base_res = cursor.fetchone()
-    if base_res["metal"] < cost_metal or base_res["crystal"] < cost_crystal:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "error": "insufficient_resources",
-                "needed": {"metal": round(cost_metal, 1), "crystal": round(cost_crystal, 1)},
-                "have": {
-                    "metal": round(base_res["metal"], 1),
-                    "crystal": round(base_res["crystal"], 1),
+        current_level = building_row["level"]
+        target_level = current_level + 1
+
+        # Check if already upgrading
+        cursor.execute(
+            """
+            SELECT 1 FROM buildings
+            WHERE base_id = ? AND building_type = ? AND upgrade_end_time IS NOT NULL
+            """,
+            (base_id, request.building_type),
+        )
+        if cursor.fetchone():
+            raise HTTPException(status_code=400, detail="Building already upgrading")
+
+        # Calculate cost
+        config = BUILDING_CONFIG[request.building_type]
+        multiplier = config.cost_multiplier**target_level
+        cost_metal = config.base_cost.metal * multiplier
+        cost_crystal = config.base_cost.crystal * multiplier
+
+        # Check resources
+        cursor.execute("SELECT metal, crystal FROM bases WHERE base_id = ?", (base_id,))
+        base_res = cursor.fetchone()
+        if base_res["metal"] < cost_metal or base_res["crystal"] < cost_crystal:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": "insufficient_resources",
+                    "needed": {"metal": round(cost_metal, 1), "crystal": round(cost_crystal, 1)},
+                    "have": {
+                        "metal": round(base_res["metal"], 1),
+                        "crystal": round(base_res["crystal"], 1),
+                    },
                 },
-            },
+            )
+
+        # Deduct resources
+        cursor.execute(
+            "UPDATE bases SET metal = metal - ?, crystal = crystal - ? WHERE base_id = ?",
+            (cost_metal, cost_crystal, base_id),
         )
 
-    # Deduct resources
-    cursor.execute(
-        "UPDATE bases SET metal = metal - ?, crystal = crystal - ? WHERE base_id = ?",
-        (cost_metal, cost_crystal, base_id),
-    )
+        # Set upgrade timer using configured build time
+        end_time = (datetime.now(UTC) + timedelta(seconds=config.build_time_seconds)).isoformat()
+        cursor.execute(
+            "UPDATE buildings SET upgrade_end_time = ? WHERE base_id = ? AND building_type = ?",
+            (end_time, base_id, request.building_type),
+        )
 
-    # Set upgrade timer
-    end_time = datetime.now(UTC).isoformat()
-    cursor.execute(
-        "UPDATE buildings SET upgrade_end_time = ? WHERE base_id = ? AND building_type = ?",
-        (end_time, base_id, request.building_type),
-    )
-
-    conn.commit()
+        conn.commit()
 
     return {
         "status": "queued",
@@ -199,6 +212,7 @@ async def upgrade_building(
         "from_level": current_level,
         "to_level": target_level,
         "cost": {"metal": round(cost_metal, 1), "crystal": round(cost_crystal, 1)},
+        "completes_at": end_time,
     }
 
 
@@ -222,58 +236,59 @@ async def build_ships(
     if request.ship_type not in SHIP_CONFIG:
         raise HTTPException(status_code=400, detail="Invalid ship type")
 
-    cursor = conn.cursor()
-    cursor.execute("SELECT base_id FROM bases WHERE player_id = ?", (player.player_id,))
-    row = cursor.fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Base not found")
-    base_id = row["base_id"]
+    async with _db_lock:
+        cursor = conn.cursor()
+        cursor.execute("SELECT base_id FROM bases WHERE player_id = ?", (player.player_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Base not found")
+        base_id = row["base_id"]
 
-    config = SHIP_CONFIG[request.ship_type]
-    total_cost_metal = config.cost.metal * request.quantity
-    total_cost_crystal = config.cost.crystal * request.quantity
-    total_cost_deuterium = (config.cost.deuterium or 0) * request.quantity
+        config = SHIP_CONFIG[request.ship_type]
+        total_cost_metal = config.cost.metal * request.quantity
+        total_cost_crystal = config.cost.crystal * request.quantity
+        total_cost_deuterium = (config.cost.deuterium or 0) * request.quantity
 
-    cursor.execute("SELECT metal, crystal, deuterium FROM bases WHERE base_id = ?", (base_id,))
-    base_res = cursor.fetchone()
-    if (
-        base_res["metal"] < total_cost_metal
-        or base_res["crystal"] < total_cost_crystal
-        or base_res["deuterium"] < total_cost_deuterium
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "error": "insufficient_resources",
-                "needed": {
-                    "metal": total_cost_metal,
-                    "crystal": total_cost_crystal,
-                    "deuterium": total_cost_deuterium,
+        cursor.execute("SELECT metal, crystal, deuterium FROM bases WHERE base_id = ?", (base_id,))
+        base_res = cursor.fetchone()
+        if (
+            base_res["metal"] < total_cost_metal
+            or base_res["crystal"] < total_cost_crystal
+            or base_res["deuterium"] < total_cost_deuterium
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": "insufficient_resources",
+                    "needed": {
+                        "metal": total_cost_metal,
+                        "crystal": total_cost_crystal,
+                        "deuterium": total_cost_deuterium,
+                    },
                 },
-            },
+            )
+
+        cursor.execute(
+            """
+            UPDATE bases
+            SET metal = metal - ?, crystal = crystal - ?, deuterium = deuterium - ?
+            WHERE base_id = ?
+            """,
+            (total_cost_metal, total_cost_crystal, total_cost_deuterium, base_id),
         )
 
-    cursor.execute(
-        """
-        UPDATE bases
-        SET metal = metal - ?, crystal = crystal - ?, deuterium = deuterium - ?
-        WHERE base_id = ?
-        """,
-        (total_cost_metal, total_cost_crystal, total_cost_deuterium, base_id),
-    )
+        queue_id = f"q_{uuid.uuid4().hex[:12]}"
+        build_time = config.build_time_seconds * request.quantity
+        end_time = (datetime.now(UTC) + timedelta(seconds=build_time)).isoformat()
+        cursor.execute(
+            """
+            INSERT INTO build_queue (queue_id, base_id, item_type, item_name, quantity, end_time)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (queue_id, base_id, "ship", request.ship_type, request.quantity, end_time),
+        )
 
-    # For MVP, ships are built instantly (or use queue for consistency)
-    queue_id = f"q_{uuid.uuid4().hex[:12]}"
-    end_time = datetime.now(UTC).isoformat()
-    cursor.execute(
-        """
-        INSERT INTO build_queue (queue_id, base_id, item_type, item_name, quantity, end_time)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (queue_id, base_id, "ship", request.ship_type, request.quantity, end_time),
-    )
-
-    conn.commit()
+        conn.commit()
 
     return {
         "status": "queued",
@@ -284,4 +299,5 @@ async def build_ships(
             "crystal": total_cost_crystal,
             "deuterium": total_cost_deuterium,
         },
+        "completes_at": end_time,
     }

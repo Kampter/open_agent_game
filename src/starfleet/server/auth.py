@@ -88,7 +88,9 @@ async def get_current_player(
     x_api_key: str = Header(..., alias="X-API-Key"),
 ) -> Player:
     """FastAPI dependency to validate API key from header."""
+    from starfleet.server.db import _db_lock
     from starfleet.server.main import get_db as main_get_db
 
     conn = main_get_db()
-    return await get_player_by_api_key(x_api_key, conn)
+    async with _db_lock:
+        return await get_player_by_api_key(x_api_key, conn)

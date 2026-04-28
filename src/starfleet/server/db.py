@@ -1,7 +1,10 @@
 """SQLite database connection and schema."""
 
+import asyncio
 import sqlite3
 from pathlib import Path
+
+_db_lock = asyncio.Lock()
 
 
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
@@ -121,6 +124,17 @@ def create_tables(conn: sqlite3.Connection) -> None:
             resource_crystal REAL DEFAULT 0,
             resource_deuterium REAL DEFAULT 0,
             UNIQUE(pos_x, pos_y, pos_z)
+        )
+        """
+    )
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS base_ships (
+            base_id TEXT NOT NULL REFERENCES bases(base_id),
+            ship_type TEXT NOT NULL,
+            quantity INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(base_id, ship_type)
         )
         """
     )

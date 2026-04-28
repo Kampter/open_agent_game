@@ -75,6 +75,31 @@ def test_complete_buildings_finishes_upgrades(
     assert row["upgrade_end_time"] is None
 
 
+def test_complete_buildings_updates_resource_rates(
+    test_db: sqlite3.Connection,
+) -> None:
+    """complete_buildings recalculates resource production rates after upgrade."""
+    cursor = test_db.cursor()
+    # Insert a metal_mine at level 1 with a past upgrade_end_time
+    cursor.execute(
+        """
+        INSERT INTO buildings
+        (building_id, base_id, building_type, level, upgrade_end_time)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        ("bld1", "b1", "metal_mine", 1, datetime.now(UTC).isoformat()),
+    )
+    test_db.commit()
+
+    complete_buildings(test_db)
+
+    # After upgrade to level 2, rate should increase
+    # metal_mine: base_rate=30, rate_increment=15, level=2 -> 30 + 15*2 = 60
+    cursor.execute("SELECT metal_rate FROM bases WHERE base_id = 'b1'")
+    new_rate = cursor.fetchone()["metal_rate"]
+    assert new_rate == 60.0  # fully recalculated rate for level 2 metal_mine
+
+
 def test_complete_ships_finishes_builds(test_db: sqlite3.Connection) -> None:
     """complete_ships finishes ship builds past their end time."""
     cursor = test_db.cursor()
@@ -94,4 +119,57 @@ def test_complete_ships_finishes_builds(test_db: sqlite3.Connection) -> None:
 
     cursor.execute("SELECT completed FROM build_queue WHERE queue_id = 'q1'")
     row = cursor.fetchone()
-    assert row["completed"]
+    assert row["completed"] == 1
+
+
+def test_complete_ships_adds_to_base_inventory(
+    test_db: sqlite3.Connection,
+) -> None:
+    """complete_ships adds completed ships to base_ships inventory."""
+    cursor = test_db.cursor()
+    cursor.execute(
+        """
+        INSERT INTO build_queue (queue_id, base_id, item_type, item_name, quantity, end_time)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        ("q1", "b1", "ship", "fighter", 5, datetime.now(UTC).isoformat()),
+    )
+    test_db.commit()
+
+    complete_ships(test_db)
+
+    cursor.execute(
+        "SELECT quantity FROM base_ships WHERE base_id = ? AND ship_type = ?",
+        ("b1", "fighter"),
+    )
+    row = cursor.fetchone()
+    assert row is not None
+    assert row["quantity"] == 5
+
+
+def test_complete_ships_accumulates_existing_inventory(
+    test_db: sqlite3.Connection,
+) -> None:
+    """complete_ships accumulates quantity when ship type already exists in base."""
+    cursor = test_db.cursor()
+    cursor.execute(
+        "INSERT INTO base_ships (base_id, ship_type, quantity) VALUES (?, ?, ?)",
+        ("b1", "fighter", 3),
+    )
+    cursor.execute(
+        """
+        INSERT INTO build_queue (queue_id, base_id, item_type, item_name, quantity, end_time)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        ("q1", "b1", "ship", "fighter", 5, datetime.now(UTC).isoformat()),
+    )
+    test_db.commit()
+
+    complete_ships(test_db)
+
+    cursor.execute(
+        "SELECT quantity FROM base_ships WHERE base_id = ? AND ship_type = ?",
+        ("b1", "fighter"),
+    )
+    row = cursor.fetchone()
+    assert row["quantity"] == 8  # 3 existing + 5 new
