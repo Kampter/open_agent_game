@@ -134,7 +134,9 @@ async def starfleet_upgrade_building(
 
 
 @mcp.tool()
-async def starfleet_build_ships(ship_type: str, quantity: int) -> str:
+async def starfleet_build_ships(
+    ship_type: Literal["fighter", "cruiser"], quantity: int
+) -> str:
     """
     Build ships at the shipyard.
 
