@@ -34,12 +34,17 @@ def _format_result(tool_name: str, result: dict) -> str:
     )
 
 
-def _format_error(tool_name: str, error: Exception) -> str:
-    """Format structured error response."""
-    error_data = {
+def _format_error(
+    tool_name: str, error: Exception, suggestion: str = ""
+) -> str:
+    """Format structured error response for LLM self-correction."""
+    error_data: dict[str, object] = {
+        "isError": True,
         "error": type(error).__name__,
         "message": str(error),
     }
+    if suggestion:
+        error_data["suggestion"] = suggestion
     return (
         f"[TOOL_CALL] {tool_name}\n"
         f"[TOOL_RESULT] ERROR\n"
@@ -68,13 +73,14 @@ async def starfleet_register(
     client = _get_client()
     try:
         result = await client.register_player(username)
-        api_key = result.get("api_key")
-        if api_key:
-            GameClient.save_api_key(api_key)
         return _format_result("starfleet_register", result)
     except Exception as e:
         logger.exception("starfleet_register failed")
-        return _format_error("starfleet_register", e)
+        return _format_error(
+            "starfleet_register",
+            e,
+            suggestion="Try a different username or check if the server is running.",
+        )
 
 
 @mcp.tool()
@@ -99,7 +105,11 @@ async def starfleet_get_base_status() -> str:
         return _format_result("starfleet_get_base_status", result)
     except Exception as e:
         logger.exception("starfleet_get_base_status failed")
-        return _format_error("starfleet_get_base_status", e)
+        return _format_error(
+            "starfleet_get_base_status",
+            e,
+            suggestion="Register first with starfleet_register or check server status.",
+        )
 
 
 @mcp.tool()
@@ -136,12 +146,22 @@ async def starfleet_upgrade_building(
         return _format_result("starfleet_upgrade_building", result)
     except Exception as e:
         logger.exception("starfleet_upgrade_building failed")
-        return _format_error("starfleet_upgrade_building", e)
+        return _format_error(
+            "starfleet_upgrade_building",
+            e,
+            suggestion=(
+                "Check resources with starfleet_get_base_status or wait for "
+                "current upgrade."
+            ),
+        )
 
 
 @mcp.tool()
 async def starfleet_build_ships(
-    ship_type: Annotated[Literal["fighter", "cruiser"], Field(description="Type of ship to build")],
+    ship_type: Annotated[
+        Literal["fighter", "cruiser"],
+        Field(description="Type of ship to build"),
+    ],
     quantity: Annotated[int, Field(description="Number of ships to build")],
 ) -> str:
     """
@@ -164,7 +184,11 @@ async def starfleet_build_ships(
         return _format_result("starfleet_build_ships", result)
     except Exception as e:
         logger.exception("starfleet_build_ships failed")
-        return _format_error("starfleet_build_ships", e)
+        return _format_error(
+            "starfleet_build_ships",
+            e,
+            suggestion="Check resources with starfleet_get_base_status or verify ship type.",
+        )
 
 
 @mcp.tool()
@@ -191,7 +215,11 @@ async def starfleet_get_starmap(
         return _format_result("starfleet_get_starmap", result)
     except Exception as e:
         logger.exception("starfleet_get_starmap failed")
-        return _format_error("starfleet_get_starmap", e)
+        return _format_error(
+            "starfleet_get_starmap",
+            e,
+            suggestion="Ensure the game server is running.",
+        )
 
 
 def main() -> None:

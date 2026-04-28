@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from starfleet.mcp_server import mcp
 from starfleet.client.game_client import GameClient
+from starfleet.mcp_server import mcp
 
 
 @pytest.fixture
@@ -107,8 +107,8 @@ class TestMcpToolExecution:
         assert "5" in result
 
     @pytest.mark.asyncio
-    async def test_register_player_saves_key(self, mock_client):
-        """register_player saves API key after registration."""
+    async def test_register_player_delegates_to_client(self, mock_client):
+        """register_player delegates to GameClient.register_player."""
         mock_client.register_player.return_value = {
             "player_id": "player_test",
             "api_key": "sk_new_key_123",
@@ -116,11 +116,31 @@ class TestMcpToolExecution:
         }
 
         with patch("starfleet.mcp_server._get_client", return_value=mock_client):
-            with patch.object(GameClient, "save_api_key") as mock_save:
-                tool = mcp._tool_manager._tools["starfleet_register"]
-                result = await tool.fn(username="test_player")
+            tool = mcp._tool_manager._tools["starfleet_register"]
+            result = await tool.fn(username="test_player")
 
         mock_client.register_player.assert_awaited_once_with("test_player")
-        mock_save.assert_called_once_with("sk_new_key_123")
         assert "player_test" in result
         assert "sk_new_key_123" in result
+
+    @pytest.mark.asyncio
+    async def test_get_starmap_delegates_to_client(self, mock_client):
+        """get_starmap delegates to GameClient.get_starmap."""
+        mock_client.get_starmap.return_value = {
+            "systems": [
+                {
+                    "position": [5, 0, 0],
+                    "name": "Alpha Centauri",
+                    "owner": None,
+                    "resources": {"metal": 5000, "crystal": 3000, "deuterium": 1000},
+                }
+            ]
+        }
+
+        with patch("starfleet.mcp_server._get_client", return_value=mock_client):
+            tool = mcp._tool_manager._tools["starfleet_get_starmap"]
+            result = await tool.fn(range=10)
+
+        mock_client.get_starmap.assert_awaited_once_with(10)
+        assert "Alpha Centauri" in result
+        assert "5000" in result

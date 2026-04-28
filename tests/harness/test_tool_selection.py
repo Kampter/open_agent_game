@@ -8,7 +8,8 @@ Usage:
     PYTHONPATH=src uv run pytest tests/harness/test_tool_selection.py::TestDescriptionQuality -v
 
     # LLM evaluation (requires ANTHROPIC_API_KEY)
-    ANTHROPIC_API_KEY=sk-xxx PYTHONPATH=src uv run pytest tests/harness/test_tool_selection.py::TestToolSelection -v
+    ANTHROPIC_API_KEY=sk-xxx PYTHONPATH=src uv run pytest \
+        tests/harness/test_tool_selection.py::TestToolSelection -v
 """
 
 import json
